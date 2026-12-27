@@ -209,6 +209,7 @@ final class AppRouter {
         } else {
             vm.loadStatisticsIfNeeded(for: location.id)
         }
+        vm.loadMeasurementsIfNeeded(for: location.id)
         showGage(location.id, fromMap: fromMap)
     }
 

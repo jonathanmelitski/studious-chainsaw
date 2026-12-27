@@ -74,6 +74,19 @@ struct GageStatus {
         return Date.now.timeIntervalSince(latest.date) > GageTheme.staleReadingInterval
     }
 
+    /// The latest reading with "Now", or with when it was taken if that's a while ago.
+    var latestLabel: String? {
+        guard let latest else { return nil }
+        let time = if !isStale {
+            "Now"
+        } else if Calendar.current.isDateInToday(latest.date) {
+            latest.date.formatted(.dateTime.hour().minute())
+        } else {
+            latest.date.formatted(.dateTime.month(.abbreviated).day())
+        }
+        return "\(time) \(kind.formatWithUnit(latest.value))"
+    }
+
     func normalRange(on date: Date) -> ClosedRange<Double>? {
         guard let percentiles = statistics?.percentiles(for: kind.code, on: date)?.converted(kind.convert),
               let low = percentiles.p25, let high = percentiles.p75, low <= high else { return nil }
@@ -84,8 +97,17 @@ struct GageStatus {
         statistics?.percentiles(for: kind.code, on: date)?.converted(kind.convert).p50
     }
 
+    /// The highest forecast for each of the next few days, today included.
+    var dailyHighs: [MetricPoint] {
+        Dictionary(grouping: forecast.filter { $0.date > .now }) { Calendar.current.startOfDay(for: $0.date) }
+            .compactMap { day, points in points.map(\.value).max().map { MetricPoint(date: day, value: $0) } }
+            .sorted { $0.date < $1.date }
+            .prefix(5)
+            .map { $0 }
+    }
+
     struct Comparison {
-        /// "12×", "30%", "3.20 ft" or "Typical".
+        /// "12×", "30%", "3.20 ft" or "Normal".
         let amount: String
         /// "the typical flow" or "above typical". Nil when the amount says it all.
         let phrase: String?
@@ -97,12 +119,13 @@ struct GageStatus {
         }
     }
 
-    /// How far the reading is from typical for the date. Only flow can be a multiple: gage height and temperature have an
+    /// How far the reading is from the middle of normal for the date, once it's outside the normal range. Only flow can be a multiple: gage height and temperature have an
     /// arbitrary zero, so twice as much would mean nothing.
     var comparison: Comparison? {
         guard let latest, let typical = percentilesToday?.p50 else { return nil }
         let date = "for \(latest.date.formatted(.dateTime.month(.wide).day()))"
-        let same = Comparison(amount: "Typical", phrase: nil, date: date)
+        let same = Comparison(amount: "Normal", phrase: nil, date: date)
+        guard condition != .normal else { return same }
 
         if case .flow = kind.wording, typical > 0, latest.value >= 0 {
             let name = kind.code == "00060" ? "flow" : kind.displayName.lowercased()
@@ -112,8 +135,7 @@ struct GageStatus {
                 return Comparison(amount: "\(ratio.formatted(.number.precision(.fractionLength(0...digits))))\u{00D7}",
                                   phrase: "the typical \(name)", date: date)
             }
-            let percent = Int((abs(ratio - 1) * 100).rounded())
-            guard percent >= 5 else { return same }
+            let percent = max(1, Int((abs(ratio - 1) * 100).rounded()))
             return Comparison(amount: "\(percent)%", phrase: "\(ratio > 1 ? "above" : "below") the typical \(name)", date: date)
         }
 

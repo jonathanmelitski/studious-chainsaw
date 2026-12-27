@@ -21,7 +21,7 @@ struct GageOverviewGraph: View {
     @State private var pinch: Pinch?
     @State private var calloutSize: CGSize = .zero
 
-    /// Above the plot, for the callout while scrubbing and the zoom controls otherwise.
+    /// Above the plot, for the callout while scrubbing, the zoom controls while zoomed in and the normal range otherwise.
     private static let topBarHeight: CGFloat = 44
     /// Room for the dot on the latest reading.
     private static let endPadding: CGFloat = 8
@@ -158,14 +158,19 @@ struct GageOverviewGraph: View {
         .frame(height: height)
         .padding(.top, Self.topBarHeight)
         .overlay(alignment: .top) {
-            let showsZoomBar = zoom != nil && selected == nil
             ZStack {
-                if showsZoomBar {
-                    zoomBar(for: window)
-                        .transition(.opacity)
+                if selected == nil {
+                    if zoom != nil {
+                        zoomBar(for: window)
+                            .transition(.opacity)
+                    } else {
+                        normalLabel
+                            .transition(.opacity)
+                    }
                 }
             }
-            .animation(.easeOut(duration: 0.15), value: showsZoomBar)
+            .animation(.easeOut(duration: 0.15), value: selected == nil)
+            .animation(.easeOut(duration: 0.15), value: zoom == nil)
         }
         .sensoryFeedback(.selection, trigger: selected?.date)
         .accessibilityLabel("\(status.kind.displayName), past \(options.days == 1 ? "day" : "\(options.days) days")\(status.outlook.map { ". \($0.sentence)" } ?? "")")
@@ -265,6 +270,25 @@ struct GageOverviewGraph: View {
             .accessibilityLabel("Show full graph")
         }
         .frame(height: Self.topBarHeight)
+    }
+
+    /// Names the band and gives today's range.
+    @ViewBuilder
+    private var normalLabel: some View {
+        if options.showsNormalRange, let latest = status.latest, let range = status.normalRange(on: latest.date) {
+            HStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(Color.green.opacity(0.3))
+                    .frame(width: 16, height: 12)
+                Text("Normal \(status.kind.format(range.lowerBound))\u{2013}\(status.kind.formatWithUnit(range.upperBound))")
+                    .monospacedDigit()
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, minHeight: Self.topBarHeight, alignment: .topLeading)
+        }
     }
 
     /// Drawn over the chart rather than in it, where the plot's edges would cut it off.

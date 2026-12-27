@@ -188,13 +188,13 @@ private struct ModalsOverSheet: ViewModifier {
         switch report {
         case .reportCard(let id):
             if let location = vm.gage(id), let lead = location.reportCardStatus, let comparison = lead.comparison {
-                RiverReportCardView(location: location, lead: lead, comparison: comparison)
+                RiverReportCardView(location: location, lead: lead, comparison: comparison, measurements: vm.channelMeasurements[id])
             } else {
                 missingReport
             }
         case .forecast(let id):
             if let location = vm.gage(id), let status = location.forecastStatus, let outlook = status.outlook {
-                ForecastReportView(location: location, status: status, outlook: outlook)
+                ForecastReportView(location: location, status: status, outlook: outlook, measurements: vm.channelMeasurements[id])
             } else {
                 missingReport
             }

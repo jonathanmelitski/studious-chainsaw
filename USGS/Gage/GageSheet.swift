@@ -80,17 +80,6 @@ struct GageSheet: View {
                     } label: {
                         headerIcon("Edit widget", symbol: "widget.small")
                     }
-                    Menu {
-                        Button("Rename gage", systemImage: "pencil") {
-                            router.modal = .rename(id)
-                        }
-                        Divider()
-                        Button("Remove from My Gages", systemImage: "star.slash", role: .destructive) {
-                            router.remove(id)
-                        }
-                    } label: {
-                        headerIcon("More", symbol: "ellipsis.circle")
-                    }
                 } else {
                     Button {
                         withAnimation {
@@ -99,6 +88,22 @@ struct GageSheet: View {
                     } label: {
                         headerIcon("Add to My Gages", symbol: "star")
                     }
+                }
+                Menu {
+                    if isSaved {
+                        Button("Rename gage", systemImage: "pencil") {
+                            router.modal = .rename(id)
+                        }
+                    }
+                    DataSourcesMenu(location: location, measurements: vm.channelMeasurements[id])
+                    if isSaved {
+                        Divider()
+                        Button("Remove from My Gages", systemImage: "star.slash", role: .destructive) {
+                            router.remove(id)
+                        }
+                    }
+                } label: {
+                    headerIcon("More", symbol: "ellipsis.circle")
                 }
 
                 CloseButton { router.closeDetail() }

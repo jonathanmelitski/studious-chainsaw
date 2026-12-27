@@ -90,6 +90,7 @@ Check new UI against this list before writing it, and again after. When a decisi
 - **The costlier the undo, the more deliberate the action.** Ask first only when something would be lost. [U]
 - **Destructive actions live in the ••• menu,** not the toolbar. [U]
 - **Rare housekeeping stays out of everyday controls.** Deleting a download is in My Gages ••• > Downloads, not the map menu. [U]
+- **Sources are cited in every gage's ••• > Data Sources,** each linking to the original for that gage where there is one. [U]
 - **Edit widgets from the gage page header.** No widget controls on My Gages. Some people only use widgets. [U]
 
 ## 6. Gage page
@@ -103,15 +104,30 @@ Check new UI against this list before writing it, and again after. When a decisi
 
 - **Full-screen, in one hero color shared with the card it grows from** (`ReportTone`). [U]
 - **Swiping down collapses it into its card,** and scrolling must never fight that. [U]
+- **The first screen is a poster; scrolling shows what's behind it,** as in Flighty's Passport. The color fills the first screen. Sections below use the normal page background, with hairlines and no cards. [U]
+- **A large chevron at the bottom of the color shows that it scrolls.** It nudges once, never loops, and tapping it goes to the first section. [U] (This isn't the chevron rejected on the gage page, which expanded a sheet.)
+- **Every section is a name, a big answer, then one picture.** Leave out a section with no good data. [I]
+- **Report Card:** Wadeability, readings. **Forecast:** the days ahead, against normal, source. [I]
 - **Graphs are there "to evidence the story".** Reference lines sit at their real value. [U]
 - **Add life without detail:** slow bubbles, "a bit of color, local highs, lows". [U]
+- **The angler is the signature picture:** a person in waders, to scale, in the real average depth. Over their head, they bob in a life ring. The water moves as slowly as the water at the top of the page. [U]
+- **The angler's water is always slate,** never the report's color, which would be red on an extreme day. [I]
+- **No graph of the typical year.** Tried and removed: it repeated the headline and needed explaining. [U]
+- **No body text in reports.** The picture and a few labeled values have to be enough, as in Flighty. An explanatory paragraph under Wadeability was tried and removed. [U]
+- **Wadeability is the angler, a line at the depth USGS crews wade to, then average depth and speed.** The same line runs through the Forecast's days, and "wading level" means below it. [U]
+- **Tapping that line's tag shows the visits behind it:** every one as a dot (flow against depth, waded or not) with the river now, then the visits nearest today's flow, then the ones they waded. Exact numbers are fine there, since they were measured. [U]
+- **Say what crews did, never that it's safe.** Depth is an average where they measure. Give no answer when they've measured fewer than five similar flows. [I]
+- **Estimates look like estimates:** "Estimated", "About" or "~", and never finer than half a foot. Only gage readings get exact numbers. [U]
+- **"Now" is only for readings under two hours old.** Older ones show their time or date. [U]
+- **Nothing is "typical" with under 10 years of records.** [U]
 - **Leave out** years on record, "normal days" and, for now, weather. [U]
 
 ## 8. Color
 
 - **Clear enough that there's no "need for any sort of key".** [U]
 - **Conditions:** green normal, blue a little off, red extreme in either direction (`GageCondition.color`). [I]
-- **The ruler's fill must "actually mean something":** empty is today's record low, the notch is typical, full is the record high. [U]
+- **"Normal" is one thing everywhere: the middle half of past years for the date.** Never "usual". The Report Card's headline is the exception: "4.7× the typical flow", since it compares with one number. "4.7× normal" was tried and turned down. The gage page says it in words beside a colored dot, and the range is named above the graph with a swatch of its band. (Written on the band, it ran into spiky lines.) [U]
+- **The ruler is a gray bar with a green middle and a thin marker in the condition's color.** Green is the normal range, the ends are today's record low and high. It has to "actually mean something". A filled bar with a notch didn't show what normal was; a dot marker was offered and turned down. [U]
 - **Condition colors mean nothing else, anywhere.** Forecast is purple. Map layers and Directions are indigo. [I]
 - **Orange is a caution:** an old reading, or a permit they may need. [I]
 

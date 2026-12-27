@@ -28,6 +28,14 @@ enum ReportTone {
         }
     }
 
+    /// For graphs on the normal page background, where the report's own color is too dark at night.
+    var graphColor: Color {
+        switch self {
+        case .reportCard(let condition): condition.color
+        case .forecast: .purple
+        }
+    }
+
     /// The top of the page, behind the title bar and status bar.
     var deepColor: Color {
         color.mix(with: .black, by: 0.55)
@@ -112,47 +120,68 @@ struct ReportCard: View {
     }
 }
 
-/// A full-screen report that fits on one screen: the answer, a picture of the river that shows it, and the facts behind it.
-struct ReportPage<Statement: View, Labels: View, Facts: View>: View {
+/// A full-screen report. The first screen is the answer over a living picture of the river, and scrolling down shows what's
+/// behind it.
+struct ReportPage<Statement: View, Labels: View, Sections: View>: View {
     let tone: ReportTone
     let place: String
     let surface: RiverSurface
     @ViewBuilder let statement: Statement
     /// Drawn over the picture, which has the given size.
     @ViewBuilder let labels: (CGSize) -> Labels
-    @ViewBuilder let facts: Facts
+    @ViewBuilder let sections: Sections
 
     @Environment(\.dismiss) private var dismiss
-    @State private var statementHeight: CGFloat = 0
-    @State private var factsHeight: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsLabels = false
+    @State private var isChevronLow = false
 
-    /// Static properties aren't allowed in generic types unless they're computed.
-    private static var minimumPictureHeight: CGFloat { 200 }
+    private static var chevronHeight: CGFloat { 72 }
+
+    /// The page is forced dark to keep the status bar white over the color, so the sections ask the phone instead.
+    private var sectionScheme: ColorScheme {
+        UIScreen.main.traitCollection.userInterfaceStyle == .dark ? .dark : .light
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             titleBar
             GeometryReader { geometry in
                 let bottomInset = geometry.safeAreaInsets.bottom
-                let height = geometry.size.height + bottomInset
-                // A scroll view would compete with dragging the page down to close it, so there's only one when larger text or
-                // a long list of readings needs it.
-                if statementHeight + Self.minimumPictureHeight + factsHeight > height + 1 {
+                ScrollViewReader { proxy in
                     ScrollView {
-                        content(bottomInset: bottomInset)
-                            .background { StopsAtTop() }
+                        VStack(spacing: 0) {
+                            firstScreen(bottomInset: bottomInset) {
+                                withAnimation(.smooth(duration: 0.6)) {
+                                    proxy.scrollTo("sections", anchor: .top)
+                                }
+                            }
+                            .frame(minHeight: geometry.size.height + bottomInset)
+
+                            VStack(spacing: 0) {
+                                Group(subviews: sections) { sections in
+                                    ForEach(sections) { section in
+                                        if section.id != sections.first?.id {
+                                            Divider()
+                                                .padding(.horizontal, GageTheme.horizontalPadding)
+                                        }
+                                        section
+                                    }
+                                }
+                            }
+                            .padding(.bottom, 16 + bottomInset)
+                            .frame(maxWidth: .infinity)
+                            .foregroundStyle(Color.primary)
+                            .background(Color(uiColor: .systemBackground))
+                            .environment(\.colorScheme, sectionScheme)
+                            .id("sections")
+                        }
+                        .background { StopsAtTop() }
                     }
                     .ignoresSafeArea(edges: .bottom)
-                } else {
-                    content(bottomInset: bottomInset)
-                        .frame(height: height)
-                        // Lets a drag start anywhere, including the gaps.
-                        .contentShape(Rectangle())
                 }
             }
         }
-        .foregroundStyle(.white)
         .background(tone.deepColor.ignoresSafeArea())
         // Keeps the status bar white over the color.
         .preferredColorScheme(.dark)
@@ -160,38 +189,51 @@ struct ReportPage<Statement: View, Labels: View, Facts: View>: View {
             withAnimation(.easeOut(duration: 0.4).delay(1.3)) {
                 showsLabels = true
             }
+            guard !reduceMotion else { return }
+            // One nudge downward, once there's something to read.
+            withAnimation(.easeInOut(duration: 0.4).delay(2)) {
+                isChevronLow = true
+            } completion: {
+                withAnimation(.smooth(duration: 0.6)) {
+                    isChevronLow = false
+                }
+            }
         }
     }
 
-    private func content(bottomInset: CGFloat) -> some View {
+    private func firstScreen(bottomInset: CGFloat, showMore: @escaping () -> Void) -> some View {
         VStack(spacing: 0) {
             statement
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, GageTheme.horizontalPadding)
                 .padding(.top, 16)
                 .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { statementHeight = $0 }
 
             VStack(spacing: 0) {
                 GeometryReader { picture in
                     labels(picture.size)
                 }
-                .frame(minHeight: Self.minimumPictureHeight)
-                // The water covers these at first. They appear once it has risen.
-                .opacity(showsLabels ? 1 : 0)
+                .frame(minHeight: 200)
 
-                facts
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, GageTheme.horizontalPadding)
-                    .padding(.top, 24)
-                    .padding(.bottom, 16 + bottomInset)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { factsHeight = $0 }
+                Button(action: showMore) {
+                    Image(systemName: "chevron.compact.down")
+                        .font(.system(size: 44, weight: .semibold))
+                        .offset(y: isChevronLow ? 8 : 0)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: Self.chevronHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Show more")
+                .padding(.bottom, bottomInset)
             }
+            // The water covers these at first. They appear once it has risen.
+            .opacity(showsLabels ? 1 : 0)
             .background {
-                RiverScene(surface: surface, tone: tone, floorHeight: factsHeight)
+                RiverScene(surface: surface, tone: tone, floorHeight: Self.chevronHeight + bottomInset)
             }
         }
+        .foregroundStyle(.white)
     }
 
     private var titleBar: some View {
@@ -203,6 +245,7 @@ struct ReportPage<Statement: View, Labels: View, Facts: View>: View {
                 .opacity(0.8)
         }
         .lineLimit(1)
+        .foregroundStyle(.white)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
         .padding(.horizontal, 64)
@@ -236,7 +279,7 @@ private struct StopsAtTop: UIViewRepresentable {
     func updateUIView(_ view: Finder, context: Context) {}
 }
 
-/// A fact on a report's color.
+/// A small labeled value in a report's section.
 struct ReportFigure: View {
     let label: String
     let value: String
@@ -245,7 +288,7 @@ struct ReportFigure: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
                 .font(.footnote)
-                .opacity(0.8)
+                .foregroundStyle(.secondary)
             Text(value)
                 .font(.headline)
                 .monospacedDigit()

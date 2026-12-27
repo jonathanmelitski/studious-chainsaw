@@ -92,8 +92,15 @@ public struct DailyStatistics: Codable, Hashable, Sendable {
         byParameter.values.contains { days in days.values.contains { $0.max != nil } }
     }
 
+    /// Fewer years than this can't say what's typical.
+    private static let fewestYears = 10
+
     public func percentiles(for code: String, on date: Date) -> DailyPercentiles? {
-        byParameter[code]?[MonthDay(date: date)]
+        var day = MonthDay(date: date)
+        // It only comes every fourth year, so go by the day before.
+        if day == MonthDay(month: 2, day: 29) { day = MonthDay(month: 2, day: 28) }
+        guard let percentiles = byParameter[code]?[day], percentiles.count >= Self.fewestYears else { return nil }
+        return percentiles
     }
 
     func merging(_ other: DailyStatistics) -> DailyStatistics {

@@ -7,19 +7,28 @@ import SwiftUI
 import Charts
 import USGSShared
 
-/// The state of the whole river. The most important reading tells the story, its past week against what's typical is the
-/// evidence, and every other reading is there with how it compares.
+/// The state of the whole river. The most important reading tells the story over its past week. Below that is what it's like to
+/// stand in, and every other reading.
 struct RiverReportCardView: View {
     let location: Location
     let lead: GageStatus
     let comparison: GageStatus.Comparison
+    var measurements: ChannelMeasurements?
+
+    /// Crews measure flow, whichever reading leads the report.
+    private var wadeability: WadeabilitySection? {
+        guard let measurements, let flow = location.status(forCode: "00060", statistics: nil), !flow.isStale, let latest = flow.latest,
+              let conditions = measurements.conditions(atFlow: latest.value) else { return nil }
+        return WadeabilitySection(flow: latest.value, conditions: conditions, measurements: measurements)
+    }
 
     @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 72
 
     var body: some View {
         let timeline = Self.timeline(for: lead)
+        let tone = ReportTone.reportCard(lead.condition ?? .normal)
 
-        ReportPage(tone: .reportCard(lead.condition ?? .normal), place: location.displayTitle, surface: timeline.surface) {
+        ReportPage(tone: tone, place: location.displayTitle, surface: timeline.surface) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(comparison.amount)
                     .font(.system(size: amountSize, weight: .bold))
@@ -38,11 +47,15 @@ struct RiverReportCardView: View {
             .accessibilityValue(lead.conditionLabel ?? "")
         } labels: { size in
             evidence(on: timeline, in: size)
-        } facts: {
-            VStack(alignment: .leading, spacing: 16) {
-                ForEach(location.statuses, id: \.kind.code) { status in
-                    ReportReading(status: status)
+        } sections: {
+            wadeability
+            ReportSection(title: "Readings") {
+                VStack(alignment: .leading, spacing: 20) {
+                    ForEach(location.statuses, id: \.kind.code) { status in
+                        ReportReading(status: status)
+                    }
                 }
+                .padding(.horizontal, GageTheme.horizontalPadding)
             }
         }
     }
@@ -84,24 +97,20 @@ struct RiverReportCardView: View {
                 }
                 path.closeSubpath()
             }
-            .fill(.white.opacity(0.16))
-            Path { path in
-                path.addLines(normal.map { CGPoint(x: $0.x, y: $0.typical) })
-            }
-            .stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, dash: [6, 6]))
+            .fill(.white.opacity(0.22))
 
-            if let first = normal.first, let typical = lead.percentilesToday?.p50 {
-                Text("Typical \(lead.kind.formatWithUnit(typical))")
+            if let first = normal.first, let latest = lead.latest, let range = lead.normalRange(on: latest.date) {
+                Text("Normal \(lead.kind.format(range.lowerBound))\u{2013}\(lead.kind.formatWithUnit(range.upperBound))")
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
                     .padding(.leading, GageTheme.horizontalPadding)
                     .padding(.bottom, 6)
-                    // Clear of the band when it's thin, on the line when it isn't.
+                    // Above the band when it's thin, inside it when it isn't.
                     .frame(height: max(24, first.typical - first.high < 28 ? first.high : first.typical), alignment: .bottom)
             }
-            if let latest = lead.latest {
-                RiverMarker(text: "Now \(lead.kind.formatWithUnit(latest.value))", x: 1, surface: timeline.surface, size: size, isMain: true)
+            if let label = lead.latestLabel {
+                RiverMarker(text: label, x: 1, surface: timeline.surface, size: size, isMain: true)
             }
             RiverDays(timeline: timeline, size: size)
         }
@@ -121,7 +130,7 @@ private struct ReportReading: View {
                 if let detail = status.comparison?.headline ?? status.trend?.label {
                     Text(detail)
                         .font(.subheadline)
-                        .opacity(0.8)
+                        .foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 8)
@@ -131,10 +140,10 @@ private struct ReportReading: View {
                     .monospacedDigit()
             }
         }
-        .padding(.leading, 20)
+        .padding(.leading, RiverRuler.width + 10)
         .overlay(alignment: .leading) {
             if let river = RiverLevel(status: status), let condition = status.condition {
-                RiverRuler(river: river, condition: condition, isOnColor: true)
+                RiverRuler(river: river, condition: condition)
             }
         }
         .accessibilityElement(children: .combine)
@@ -143,7 +152,7 @@ private struct ReportReading: View {
 }
 
 @MainActor
-private func previewReport(typical: Double? = nil) -> some View {
+private func previewReport(typical: Double? = nil, measurements: ChannelMeasurements? = .sample) -> some View {
     var location = Location.sampleData
     if let typical {
         let percentiles = DailyPercentiles.preview(typical: typical)
@@ -155,7 +164,7 @@ private func previewReport(typical: Double? = nil) -> some View {
         location.statistics = .sample
     }
     let lead = location.statuses.first(where: { $0.comparison != nil })!
-    return RiverReportCardView(location: location, lead: lead, comparison: lead.comparison!)
+    return RiverReportCardView(location: location, lead: lead, comparison: lead.comparison!, measurements: measurements)
 }
 
 #Preview("Sample") {
@@ -168,6 +177,10 @@ private func previewReport(typical: Double? = nil) -> some View {
 
 #Preview("Low") {
     previewReport(typical: 50_000)
+}
+
+#Preview("Without crews") {
+    previewReport(measurements: nil)
 }
 
 #Preview("Largest text") {

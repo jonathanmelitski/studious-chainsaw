@@ -36,16 +36,46 @@ struct GageHeroView: View {
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(status.kind.formatWithUnit(latest.value))
-                .accessibilityValue(status.conditionLabel ?? "")
 
                 if status.isStale {
                     StaleReadingLabel(date: latest.date)
-                } else if let trend = status.trend {
-                    TrendLabel(trend: trend)
+                } else {
+                    // Side by side when there's room.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 16) { standing }
+                        VStack(alignment: .leading, spacing: 4) { standing }
+                    }
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var standing: some View {
+        if let condition = status.condition, let label = status.conditionLabel {
+            ConditionLabel(condition: condition, label: label)
+        }
+        if let trend = status.trend {
+            TrendLabel(trend: trend)
+        }
+    }
+}
+
+/// Puts a word to the condition's color. The dot is the same one the graph ends on.
+struct ConditionLabel: View {
+    let condition: GageCondition
+    let label: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(condition.color)
+                .frame(width: 10, height: 10)
+            Text(label)
+        }
+        .font(.subheadline.weight(.semibold))
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -31,6 +31,9 @@ public class SharedViewModel: ObservableObject {
     @Published public private(set) var previews: [String: Location] = [:]
     @Published public private(set) var loadStates: [String: GageLoadState] = [:]
 
+    /// Crews' measurements for gages opened since launch. Kept out of the gages themselves, which are saved whole on every change.
+    @Published public private(set) var channelMeasurements: [String: ChannelMeasurements] = [:]
+
     public enum GageLoadState: Sendable {
         case loading, failed
     }
@@ -41,6 +44,7 @@ public class SharedViewModel: ObservableObject {
     var widgetReloader: (any Cancellable)? = nil
     @MainActor private var refreshTask: Task<Void, Never>?
     @MainActor private var statisticsInFlight: Set<String> = []
+    @MainActor private var measurementsInFlight: Set<String> = []
     @MainActor private var recordsRequested: Set<String> = []
     /// Statistics that arrived before the rest of their gage, kept back so the page appears all at once.
     @MainActor private var heldStatistics: [String: DailyStatistics] = [:]
@@ -266,6 +270,23 @@ public class SharedViewModel: ObservableObject {
                 }
             }
             statisticsInFlight.remove(id)
+        }
+    }
+
+    /// The page doesn't wait for these. They only add to the reports.
+    @MainActor public func loadMeasurementsIfNeeded(for id: String) {
+        guard channelMeasurements[id]?.needsRefresh ?? true, !measurementsInFlight.contains(id) else { return }
+        measurementsInFlight.insert(id)
+        Task { @MainActor in
+            if channelMeasurements[id] == nil {
+                channelMeasurements[id] = await ChannelMeasurements.load(id: id)
+            }
+            if channelMeasurements[id]?.needsRefresh ?? true,
+               let measurements = try? await NetworkManager.shared.getChannelMeasurements(siteId: id) {
+                channelMeasurements[id] = measurements
+                await measurements.save(id: id)
+            }
+            measurementsInFlight.remove(id)
         }
     }
 

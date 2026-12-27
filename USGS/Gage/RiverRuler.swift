@@ -6,30 +6,36 @@
 import SwiftUI
 import USGSShared
 
-/// The river's level as a filled bar, with one notch halfway up where it typically stands. As tall as it's given.
+/// Where the river stands against what's normal: green is the normal range, and the marker is the river. As tall as it's given.
 struct RiverRuler: View {
     let river: RiverLevel
     let condition: GageCondition
-    var width: CGFloat = 8
-    /// On a report's color it's drawn in white, since the page already is the color.
-    var isOnColor = false
+
+    static let width: CGFloat = 16
+    private static let markerHeight: CGFloat = 6
 
     var body: some View {
         GeometryReader { geometry in
             let height = geometry.size.height
-            ZStack(alignment: .bottom) {
-                isOnColor ? Color.white.opacity(0.25) : Color(uiColor: .tertiarySystemFill)
-                (isOnColor ? Color.white : condition.color)
-                    // Never quite empty, so the color always shows.
-                    .frame(height: height * max(0.08, river.level))
-                Rectangle()
-                    .fill(isOnColor ? Color.black.opacity(0.6) : Color(uiColor: .systemBackground))
-                    .frame(height: 2)
-                    .offset(y: 1 - height / 2)
+            ZStack {
+                Color(uiColor: .tertiarySystemFill)
+                // `RiverLevel` always puts the normal range across the middle half.
+                Color.green.opacity(0.45)
+                    .frame(height: height / 2)
+            }
+            .frame(width: Self.width / 2)
+            .clipShape(Capsule())
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .top) {
+                Capsule()
+                    .fill(condition.color)
+                    .stroke(Color(uiColor: .systemBackground), lineWidth: 2)
+                    .frame(height: Self.markerHeight)
+                    // Kept whole at the very top and bottom.
+                    .offset(y: (height - Self.markerHeight) * (1 - river.level))
             }
         }
-        .frame(width: width)
-        .clipShape(RoundedRectangle(cornerRadius: width / 2, style: .continuous))
+        .frame(width: Self.width)
         .accessibilityHidden(true)
     }
 }

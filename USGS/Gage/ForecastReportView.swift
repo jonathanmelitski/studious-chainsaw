@@ -30,15 +30,18 @@ struct ForecastReportView: View {
     let status: GageStatus
     let outlook: ForecastOutlook
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    var measurements: ChannelMeasurements?
 
-    private var dailyHighs: [(date: Date, value: Double)] {
-        let days = Dictionary(grouping: status.forecast.filter { $0.date > .now }, by: { Calendar.current.startOfDay(for: $0.date) })
-        return days
-            .compactMap { day, points in points.map(\.value).max().map { (date: day, value: $0) } }
-            .sorted(by: { $0.date < $1.date })
-            .prefix(5)
-            .map { $0 }
+    /// Crews measure flow, so this needs a flow forecast even when height leads the page.
+    private var days: [ForecastDay]? {
+        guard let flow = location.status(forCode: "00060", statistics: nil), let measurements else { return nil }
+        let highs = flow.dailyHighs
+        let wadingDepth = measurements.wadingDepth
+        let days = highs.compactMap { high in
+            measurements.conditions(atFlow: high.value).map { ForecastDay(high: high, kind: flow.kind, conditions: $0, wadingDepth: wadingDepth) }
+        }
+        // A gap in the middle of the week would raise more questions than it answers.
+        return days.count == highs.count && days.count > 1 ? days : nil
     }
 
     var body: some View {
@@ -58,26 +61,21 @@ struct ForecastReportView: View {
             .accessibilityElement(children: .combine)
         } labels: { size in
             picture(of: curve, in: size)
-        } facts: {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(status.kind.unit.isEmpty ? "Daily highs" : "Daily highs, \(status.kind.unit)")
-                        .font(.subheadline.weight(.semibold))
-                    let layout = dynamicTypeSize.isAccessibilitySize
-                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                        : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-                    layout {
-                        ForEach(dailyHighs, id: \.date) { day in
-                            ReportFigure(label: day.date.formatted(.dateTime.weekday(.abbreviated)),
-                                         value: status.kind.format(day.value))
-                                .lineLimit(1)
-                        }
-                    }
-                }
-                Text("National Weather Service")
-                    .font(.footnote)
-                    .opacity(0.8)
+        } sections: {
+            if let days {
+                DaysAheadSection(days: days)
+            } else if !status.dailyHighs.isEmpty {
+                DailyHighsSection(status: status)
             }
+            if let normal = ForecastAgainstNormal(status: status) {
+                AgainstNormalSection(normal: normal, color: ReportTone.forecast.graphColor)
+            }
+            Text("National Weather Service")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, GageTheme.horizontalPadding)
+                .padding(.vertical, 16)
         }
     }
 
@@ -97,8 +95,8 @@ struct ForecastReportView: View {
             candidates.append(Marker(date: outlook.point.date, text: status.kind.formatWithUnit(outlook.point.value),
                                      x: timeline.position(of: outlook.point.date), isMain: true))
         }
-        if let latest = status.latest {
-            candidates.append(Marker(date: latest.date, text: "Now \(status.kind.formatWithUnit(latest.value))",
+        if let latest = status.latest, let label = status.latestLabel {
+            candidates.append(Marker(date: latest.date, text: label,
                                      x: timeline.position(of: latest.date), isMain: false))
         }
         for turn in status.forecastTurns.prefix(3) {
@@ -124,15 +122,23 @@ struct ForecastReportView: View {
     }
 }
 
-#Preview("Forecast report") {
-    let location = Location.sampleWithForecast
+@MainActor
+private func previewForecast(measurements: ChannelMeasurements? = .sample) -> some View {
+    var location = Location.sampleWithForecast
+    location.statistics = .sample
     let status = location.statuses.first(where: { $0.outlook != nil })!
-    ForecastReportView(location: location, status: status, outlook: status.outlook!)
+    return ForecastReportView(location: location, status: status, outlook: status.outlook!, measurements: measurements)
+}
+
+#Preview("Forecast report") {
+    previewForecast()
+}
+
+#Preview("Without crews") {
+    previewForecast(measurements: nil)
 }
 
 #Preview("Largest text") {
-    let location = Location.sampleWithForecast
-    let status = location.statuses.first(where: { $0.outlook != nil })!
-    ForecastReportView(location: location, status: status, outlook: status.outlook!)
+    previewForecast()
         .dynamicTypeSize(.accessibility5)
 }

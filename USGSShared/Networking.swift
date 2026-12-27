@@ -92,6 +92,22 @@ public class NetworkManager {
         return DailyStatistics.parseRDB(text)
     }
 
+    /// Crews' own measurements at a gage. Older ones are left out, since riverbeds move.
+    func getChannelMeasurements(siteId: String) async throws -> ChannelMeasurements {
+        var components = URLComponents(string: "https://api.waterdata.usgs.gov/ogcapi/v0/collections/channel-measurements/items")!
+        components.queryItems = [
+            URLQueryItem(name: "f", value: "json"),
+            URLQueryItem(name: "monitoring_location_id", value: "USGS-\(siteId)"),
+            URLQueryItem(name: "datetime", value: "2006-01-01T00:00:00Z/.."),
+            URLQueryItem(name: "properties", value: "time,channel_flow,channel_area,channel_width,channel_velocity,measurement_type"),
+            URLQueryItem(name: "skipGeometry", value: "true"),
+            URLQueryItem(name: "limit", value: "2000"),
+        ]
+        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: components.url!, timeoutInterval: 10))
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return ChannelMeasurements(try JSONDecoder().decode(USGSChannelMeasurements.self, from: data))
+    }
+
     public func getUSGSLocations(in region: USGSBoundingBox) async throws -> USGSData {
         let locationString = "\(String(format: "%.6f", region.westernLong)),\(String(format: "%.6f", region.southernLat)),\(String(format: "%.6f", region.easternLong)),\(String(format: "%.6f", region.northernLat))"
         let url: URL = URL(string: "\(baseUrl)?bBox=\(locationString)&format=json&siteStatus=all&siteType=ST")!
